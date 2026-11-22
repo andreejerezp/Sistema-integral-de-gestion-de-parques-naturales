@@ -2,13 +2,16 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from db.operaciones_dao import (
     create_especie,
+    create_excursion,
     create_parque,
+    create_visitor,
     delete_especie,
     delete_parque,
     exists_inscripcion,
     get_excursion_capacity_info,
     insert_inscripcion,
     list_administradores_disponibles,
+    list_areas_for_excursion,
     list_especies,
     list_excursions_for_select,
     list_parques,
@@ -20,6 +23,7 @@ from db.operaciones_dao import (
 
 ESTADOS_ASISTENCIA_VALIDOS = ("Pendiente", "Asistio", "No asistio", "Cancelada")
 TIPOS_ESPECIE = ("Sin clasificar", "Vegetal", "Animal", "Mineral")
+MODALIDADES_EXCURSION = ("A pie", "En vehículo", "Mixta")
 
 
 def _parse_optional_decimal(valor: str | float | int | None, campo: str) -> Decimal | None:
@@ -39,6 +43,56 @@ def _clean_optional_text(valor: str | None) -> str | None:
         return None
     limpio = valor.strip()
     return limpio if limpio else None
+
+
+def crear_nuevo_visitante(nombre: str, contacto: str | None) -> tuple[bool, str]:
+    nombre_limpio = (nombre or "").strip()
+    if not nombre_limpio:
+        return False, "El nombre del visitante es obligatorio."
+    try:
+        nuevo_id = create_visitor(
+            nombre=nombre_limpio,
+            contacto=_clean_optional_text(contacto),
+        )
+        return True, f"Visitante registrado correctamente con ID #{nuevo_id}."
+    except ValueError as exc:
+        return False, str(exc)
+
+
+def obtener_areas_excursion() -> list[dict]:
+    return list_areas_for_excursion()
+
+
+def crear_nueva_excursion(
+    num_correlativo: int,
+    num_interno: int,
+    modalidad: str,
+    horario: str,
+    fecha: date,
+    capacidad: int,
+) -> tuple[bool, str]:
+    if not num_correlativo or not num_interno:
+        return False, "Debes seleccionar un área válida."
+    if modalidad not in MODALIDADES_EXCURSION:
+        return False, f"Modalidad no válida. Usa: {', '.join(MODALIDADES_EXCURSION)}."
+    horario_limpio = (horario or "").strip()
+    if not horario_limpio:
+        return False, "El horario de la excursión es obligatorio."
+    if int(capacidad) <= 0:
+        return False, "La capacidad debe ser mayor que 0."
+
+    try:
+        codigo = create_excursion(
+            num_correlativo=int(num_correlativo),
+            num_interno=int(num_interno),
+            modalidad=modalidad,
+            horario=horario_limpio,
+            fecha=fecha,
+            capacidad=int(capacidad),
+        )
+        return True, f"Excursión creada correctamente con código #{codigo}."
+    except ValueError as exc:
+        return False, str(exc)
 
 
 def get_formulario_inscripcion_options() -> tuple[list[dict], list[dict]]:

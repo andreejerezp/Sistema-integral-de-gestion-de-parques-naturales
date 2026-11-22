@@ -3,15 +3,19 @@ import streamlit as st
 from db.connection import wait_for_database
 from services.operaciones_service import (
     ESTADOS_ASISTENCIA_VALIDOS,
+    MODALIDADES_EXCURSION,
     TIPOS_ESPECIE,
     actualizar_especie_catalogo,
     actualizar_parque_natural,
     crear_especie_catalogo,
+    crear_nueva_excursion,
+    crear_nuevo_visitante,
     crear_parque_natural,
     eliminar_especie_catalogo,
     eliminar_parque_natural,
     get_formulario_inscripcion_options,
     obtener_administradores,
+    obtener_areas_excursion,
     obtener_especies,
     obtener_parques,
     obtener_ultimas_inscripciones,
@@ -43,9 +47,10 @@ except Exception as exc:
 
 st.divider()
 
-tab_inscripcion, tab_parques, tab_especies = st.tabs(
+tab_inscripcion, tab_visitantes_excursiones, tab_parques, tab_especies = st.tabs(
     [
         "🧭 Inscripción a Excursión",
+        "➕ Nuevo Visitante y Excursión",
         "🏞️ CRUD Parque Natural",
         "🌱 CRUD Especie",
     ]
@@ -97,6 +102,61 @@ with tab_inscripcion:
 
     st.markdown("#### Últimas inscripciones registradas")
     st.dataframe(obtener_ultimas_inscripciones(limit=15), use_container_width=True)
+
+with tab_visitantes_excursiones:
+    col_v, col_ex = st.columns(2)
+
+    with col_v:
+        st.subheader("Registrar nuevo visitante (VISITANTE)")
+        with st.form("form_nuevo_visitante"):
+            v_nombre = st.text_input("Nombre completo *")
+            v_contacto = st.text_input("Contacto (correo o teléfono, opcional)")
+            submit_v = st.form_submit_button("Guardar visitante")
+
+        if submit_v:
+            ok, msg = crear_nuevo_visitante(nombre=v_nombre, contacto=v_contacto)
+            if ok:
+                st.success(msg)
+                st.rerun()
+            else:
+                st.error(msg)
+
+    with col_ex:
+        st.subheader("Registrar nueva excursión (EXCURSION)")
+        areas = obtener_areas_excursion()
+        if not areas:
+            st.warning("No hay áreas registradas en AREA para crear una excursión.")
+        else:
+            area_map = {
+                f"Parque: {a['nombreParque']} | Área #{a['numInterno']} — {a['nombreArea']}": (
+                    a["numCorrelativo"],
+                    a["numInterno"],
+                )
+                for a in areas
+            }
+            with st.form("form_nueva_excursion"):
+                sel_area = st.selectbox("Área del parque *", options=list(area_map.keys()))
+                ex_modalidad = st.selectbox("Modalidad *", options=list(MODALIDADES_EXCURSION))
+                ex_horario = st.text_input("Horario *", value="09:00-12:00")
+                ex_fecha = st.date_input("Fecha *", value=date.today())
+                ex_capacidad = st.number_input("Capacidad máxima *", min_value=1, max_value=500, value=20)
+                submit_ex = st.form_submit_button("Guardar excursión")
+
+            if submit_ex:
+                num_corr, num_int = area_map[sel_area]
+                ok, msg = crear_nueva_excursion(
+                    num_correlativo=num_corr,
+                    num_interno=num_int,
+                    modalidad=ex_modalidad,
+                    horario=ex_horario,
+                    fecha=ex_fecha,
+                    capacidad=int(ex_capacidad),
+                )
+                if ok:
+                    st.success(msg)
+                    st.rerun()
+                else:
+                    st.error(msg)
 
 with tab_parques:
     st.subheader("Gestión de Parques Naturales (PARQUE_NATURAL)")

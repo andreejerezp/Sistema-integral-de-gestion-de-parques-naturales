@@ -18,6 +18,111 @@ def list_visitors_for_select() -> list[dict]:
     return [dict(r) for r in rows]
 
 
+def create_visitor(nombre: str, contacto: str | None) -> int:
+    insert_sql = text(
+        """
+        INSERT INTO VISITANTE (nombre, contacto)
+        VALUES (:nombre, :contacto)
+        """
+    )
+    try:
+        with engine.begin() as conn:
+            result = conn.execute(
+                insert_sql,
+                {
+                    "nombre": nombre,
+                    "contacto": contacto,
+                },
+            )
+            return int(result.lastrowid)
+    except IntegrityError as exc:
+        raise ValueError(f"No se pudo registrar el visitante: {exc.orig}") from exc
+
+
+def list_areas_for_excursion() -> list[dict]:
+    query = text(
+        """
+        SELECT
+            a.numCorrelativo,
+            a.numInterno,
+            a.nombre AS nombreArea,
+            p.nombre AS nombreParque
+        FROM AREA a
+        INNER JOIN PARQUE_NATURAL p
+            ON p.numCorrelativo = a.numCorrelativo
+        ORDER BY p.nombre ASC, a.nombre ASC, a.numInterno ASC
+        """
+    )
+    with engine.connect() as conn:
+        rows = conn.execute(query).mappings().all()
+    return [dict(r) for r in rows]
+
+
+def create_excursion(
+    num_correlativo: int,
+    num_interno: int,
+    modalidad: str,
+    horario: str,
+    fecha: date,
+    capacidad: int,
+) -> int:
+    try:
+        with engine.begin() as conn:
+            next_code_row = conn.execute(
+                text(
+                    """
+                    SELECT COALESCE(MAX(codigoExcursion), 0) + 1 AS siguienteCodigo
+                    FROM EXCURSION
+                    WHERE numCorrelativo = :num_correlativo
+                      AND numInterno = :num_interno
+                    FOR UPDATE
+                    """
+                ),
+                {
+                    "num_correlativo": num_correlativo,
+                    "num_interno": num_interno,
+                },
+            ).mappings().first()
+            codigo_excursion = int(next_code_row["siguienteCodigo"]) if next_code_row else 1
+
+            conn.execute(
+                text(
+                    """
+                    INSERT INTO EXCURSION (
+                        numCorrelativo,
+                        numInterno,
+                        codigoExcursion,
+                        modalidad,
+                        horario,
+                        fecha,
+                        capacidad
+                    )
+                    VALUES (
+                        :num_correlativo,
+                        :num_interno,
+                        :codigo_excursion,
+                        :modalidad,
+                        :horario,
+                        :fecha,
+                        :capacidad
+                    )
+                    """
+                ),
+                {
+                    "num_correlativo": num_correlativo,
+                    "num_interno": num_interno,
+                    "codigo_excursion": codigo_excursion,
+                    "modalidad": modalidad,
+                    "horario": horario,
+                    "fecha": fecha,
+                    "capacidad": capacidad,
+                },
+            )
+            return codigo_excursion
+    except IntegrityError as exc:
+        raise ValueError(f"No se pudo crear la excursión: {exc.orig}") from exc
+
+
 def list_excursions_for_select() -> list[dict]:
     query = text(
         """
