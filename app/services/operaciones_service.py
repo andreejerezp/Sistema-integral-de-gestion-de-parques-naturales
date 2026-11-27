@@ -1,3 +1,4 @@
+from services.seguridad_service import require_admin
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from db.operaciones_dao import (
@@ -46,6 +47,7 @@ def _clean_optional_text(valor: str | None) -> str | None:
 
 
 def crear_nuevo_visitante(nombre: str, contacto: str | None) -> tuple[bool, str]:
+    require_admin()
     nombre_limpio = (nombre or "").strip()
     if not nombre_limpio:
         return False, "El nombre del visitante es obligatorio."
@@ -71,6 +73,7 @@ def crear_nueva_excursion(
     fecha: date,
     capacidad: int,
 ) -> tuple[bool, str]:
+    require_admin()
     if not num_correlativo or not num_interno:
         return False, "Debes seleccionar un área válida."
     if modalidad not in MODALIDADES_EXCURSION:
@@ -107,6 +110,7 @@ def registrar_inscripcion_excursion(
     asistencia: str,
     observaciones: str | None,
 ) -> tuple[bool, str]:
+    require_admin()
     if not id_visitante or id_visitante <= 0:
         return False, "Debes seleccionar un visitante válido."
     if asistencia not in ESTADOS_ASISTENCIA_VALIDOS:
@@ -161,6 +165,7 @@ def crear_parque_natural(
     presupuesto_raw: str | float | None,
     id_trabajador_admin: int | None,
 ) -> tuple[bool, str]:
+    require_admin()
     nombre_limpio = (nombre or "").strip()
     if not nombre_limpio:
         return False, "El nombre del parque natural es obligatorio."
@@ -199,6 +204,7 @@ def actualizar_parque_natural(
     presupuesto_raw: str | float | None,
     id_trabajador_admin: int | None,
 ) -> tuple[bool, str]:
+    require_admin()
     nombre_limpio = (nombre or "").strip()
     if not nombre_limpio:
         return False, "El nombre del parque natural es obligatorio."
@@ -231,6 +237,7 @@ def actualizar_parque_natural(
 
 
 def eliminar_parque_natural(num_correlativo: int) -> tuple[bool, str]:
+    require_admin()
     try:
         ok = delete_parque(num_correlativo)
         if not ok:
@@ -263,6 +270,7 @@ def crear_especie_catalogo(
     rocas: str | None = None,
     cristales: str | None = None,
 ) -> tuple[bool, str]:
+    require_admin()
     denom_limpia = (denominacion_cientifica or "").strip()
     if not denom_limpia:
         return False, "La denominación científica es obligatoria."
@@ -302,6 +310,7 @@ def actualizar_especie_catalogo(
     rocas: str | None = None,
     cristales: str | None = None,
 ) -> tuple[bool, str]:
+    require_admin()
     denom_limpia = (denominacion_cientifica or "").strip()
     if not denom_limpia:
         return False, "La denominación científica es obligatoria."
@@ -331,6 +340,7 @@ def actualizar_especie_catalogo(
 
 
 def eliminar_especie_catalogo(id_especie: int) -> tuple[bool, str]:
+    require_admin()
     try:
         ok = delete_especie(id_especie)
         if not ok:
