@@ -22,6 +22,10 @@ from services.operaciones_service import (
     registrar_inscripcion_excursion,
 )
 from services.metrics_service import get_home_metrics
+from services.dashboard_service import (
+    obtener_filtros_dashboard, obtener_areas_dashboard, obtener_rango_fechas_dashboard,
+    obtener_pregunta1, obtener_pregunta2, obtener_pregunta3, obtener_pregunta4,
+)
 from services.seguridad_service import authenticate, is_admin, logout
 
 st.set_page_config(page_title="Parques Naturales", page_icon="🌿", layout="wide")
@@ -87,8 +91,9 @@ except Exception as exc:
 st.divider()
 
 if admin_mode:
-    tab_inscripcion, tab_visitantes_excursiones, tab_parques, tab_especies = st.tabs(
+    tab_dashboard, tab_inscripcion, tab_visitantes_excursiones, tab_parques, tab_especies = st.tabs(
         [
+            "📊 Dashboard",
             "🧭 Inscripción a Excursión",
             "➕ Nuevo Visitante y Excursión",
             "🏞️ CRUD Parque Natural",
@@ -96,7 +101,7 @@ if admin_mode:
         ]
     )
 else:
-    tab_inicio, tab_consulta = st.tabs(["Inicio", "Consulta"])
+    tab_dashboard, tab_inicio, tab_consulta = st.tabs(["📊 Dashboard", "Inicio", "Consulta"])
     with tab_inicio:
         st.info("Tu rol permite consultar información, pero no registrar ni modificar datos.")
     with tab_consulta:
@@ -456,3 +461,89 @@ if admin_mode:
                     st.rerun()
                 else:
                     st.error(msg)
+
+
+# Dashboard de las cuatro preguntas de negocio (disponible para ambos roles).
+with tab_dashboard:
+    st.header("Dashboard de preguntas de negocio")
+    st.caption("P1–P3 corresponden a las preguntas de Fase 1. P4 presenta la utilización de capacidad de las excursiones.")
+    try:
+        parques_dashboard = obtener_filtros_dashboard()
+        opciones_parque = {"Todos los parques": None} | {
+            f"#{p['numCorrelativo']} — {p['nombre']}": p['numCorrelativo']
+            for p in parques_dashboard
+        }
+        # Los valores iniciales se obtienen de las fechas reales de EXCURSION.
+        # Esto evita que el dashboard quede vacío cuando los datos son históricos.
+        rango_fechas = obtener_rango_fechas_dashboard()
+        fecha_minima = rango_fechas.get("fecha_minima") or date.today()
+        fecha_maxima = rango_fechas.get("fecha_maxima") or date.today()
+        cparque, cinicio, cfin = st.columns([2, 1, 1])
+        parque_label = cparque.selectbox("Parque", list(opciones_parque), key="dash_parque")
+        fecha_inicio = cinicio.date_input("Desde", value=fecha_minima, key="dash_desde_v2")
+        fecha_fin = cfin.date_input("Hasta", value=fecha_maxima, key="dash_hasta_v2")
+        parque_id = opciones_parque[parque_label]
+        if fecha_inicio > fecha_fin:
+            st.error("La fecha inicial no puede ser posterior a la fecha final.")
+        else:
+            st.subheader("P1. Áreas con mayor cantidad de visitantes")
+            st.caption("Se consideran visitantes únicos con asistencia 'Asistio'. Pendientes, ausentes y cancelados no se cuentan.")
+            datos_p1 = obtener_pregunta1(fecha_inicio, fecha_fin, parque_id)
+            if datos_p1:
+                df_p1 = __import__("pandas").DataFrame(datos_p1)
+                st.bar_chart(df_p1.set_index("area")["visitantes"])
+                st.dataframe(df_p1[["parque", "area", "visitantes"]], use_container_width=True, hide_index=True)
+            else:
+                st.info("No hay visitantes con asistencia registrada para los filtros seleccionados.")
+
+            st.divider()
+            st.subheader("P2. Distribución de especies inventariadas")
+            st.caption("Se cuenta cada especie una sola vez por área y tipo; también se informa la suma de ejemplares inventariados.")
+            areas_dashboard = obtener_areas_dashboard(parque_id)
+            opciones_area = {"Todas las áreas": None} | {
+                f"{a['nombreParque']} — {a['nombreArea']} (#{a['numInterno']})": (a['numCorrelativo'], a['numInterno'])
+                for a in areas_dashboard
+            }
+            area_label = st.selectbox("Área para P2", list(opciones_area), key="dash_area")
+            datos_p2 = obtener_pregunta2(parque_id, opciones_area[area_label])
+            if datos_p2:
+                df_p2 = __import__("pandas").DataFrame(datos_p2)
+                st.bar_chart(df_p2.groupby("tipoEspecie")["especies"].sum())
+                st.dataframe(df_p2, use_container_width=True, hide_index=True)
+            else:
+                st.info("No hay especies inventariadas para los filtros seleccionados.")
+
+            st.divider()
+            st.subheader("P3. Visitantes por excursión y evaluación promedio")
+            st.caption("El eje de visitantes cuenta asistentes ('Asistio'); la evaluación promedio considera las evaluaciones registradas para esa excursión.")
+            datos_p3 = obtener_pregunta3(fecha_inicio, fecha_fin, parque_id)
+            if datos_p3:
+                df_p3 = __import__("pandas").DataFrame(datos_p3)
+                df_scatter = df_p3.dropna(subset=["evaluacionPromedio"])
+                if not df_scatter.empty:
+                    st.scatter_chart(df_scatter, x="visitantes", y="evaluacionPromedio", color="parque")
+                else:
+                    st.info("Hay excursiones, pero todavía no existen evaluaciones para graficar.")
+                st.dataframe(df_p3, use_container_width=True, hide_index=True)
+            else:
+                st.info("No hay excursiones para los filtros seleccionados.")
+
+            st.divider()
+            st.subheader("P4. Utilización de capacidad de excursiones")
+            st.caption("Utilización efectiva = Asistio / capacidad. Ocupación registrada = (Pendiente + Asistio) / capacidad. No asistio y Cancelada se excluyen.")
+            datos_p4 = obtener_pregunta4(fecha_inicio, fecha_fin, parque_id)
+            if datos_p4:
+                df_p4 = __import__("pandas").DataFrame(datos_p4)
+                c1, c2 = st.columns(2)
+                capacidad = int(df_p4["capacidadTotal"].fillna(0).sum())
+                asistencias = int(df_p4["asistencias"].fillna(0).sum())
+                ocupacion = int(df_p4["ocupacionRegistrada"].fillna(0).sum())
+                c1.metric("Utilización efectiva global", f"{(100 * asistencias / capacidad):.2f}%" if capacidad else "N/D")
+                c2.metric("Ocupación registrada global", f"{(100 * ocupacion / capacidad):.2f}%" if capacidad else "N/D")
+                st.bar_chart(df_p4.set_index("area")[["utilizacionEfectivaPct", "ocupacionRegistradaPct"]])
+                st.dataframe(df_p4, use_container_width=True, hide_index=True)
+            else:
+                st.info("No hay excursiones para los filtros seleccionados.")
+    except Exception as exc:
+        st.error("No fue posible cargar el dashboard. Revisa la conexión y las consultas SQL.")
+        st.exception(exc)
