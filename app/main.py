@@ -60,7 +60,7 @@ if "auth_user" not in st.session_state:
                 st.error("Credenciales incorrectas, cuenta inactiva o sin rol asignado.")
         except Exception as exc:
             st.error("No se pudieron consultar las tablas de autenticación.")
-            st.info("Verifica que hayas ejecutado sql/03_autenticacion.sql en la base de datos.")
+            st.info("Verifica que hayas ejecutado sql/06_autenticacion.sql en la base de datos.")
             st.exception(exc)
     st.stop()
 
